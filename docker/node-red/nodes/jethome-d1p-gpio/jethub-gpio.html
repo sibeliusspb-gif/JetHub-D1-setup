@@ -1,0 +1,40 @@
+<script type="text/javascript">
+RED.nodes.registerType('jethub-gpio-in', {
+  category: 'JetHub D1+', color: '#cce5ff', defaults: {
+    name: { value: '' }, pin: { value: 'input-1', required: true }, interval: { value: 250, validate: RED.validators.number() }
+  }, inputs: 0, outputs: 1, icon: 'font-awesome/fa-sign-in', label: function() { return this.name || `D1+ ${this.pin}`; }, paletteLabel: 'D1+ GPIO in'
+});
+RED.nodes.registerType('jethub-gpio-out', {
+  category: 'JetHub D1+', color: '#ffd9cc', defaults: {
+    name: { value: '' }, pin: { value: 'relay-1', required: true }
+  }, inputs: 1, outputs: 0, icon: 'font-awesome/fa-sign-out', align: 'right', label: function() { return this.name || `D1+ ${this.pin}`; }, paletteLabel: 'D1+ GPIO out'
+});
+RED.nodes.registerType('jethub-1wire-in', {
+  category: 'JetHub D1+', color: '#d9f2d9', defaults: {
+    name: { value: '1-Wire температура' }, interval: { value: 10000, validate: RED.validators.number() }
+  }, inputs: 0, outputs: 1, icon: 'font-awesome/fa-thermometer-half', label: function() { return this.name || 'D1+ 1-Wire'; }, paletteLabel: 'D1+ 1-Wire'
+});
+</script>
+
+<script type="text/html" data-template-name="jethub-gpio-in">
+  <div class="form-row"><label for="node-input-name">Имя</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-pin">Вход</label><select id="node-input-pin">
+    <option value="input-1">Дискретный вход 1</option><option value="input-2">Дискретный вход 2</option><option value="input-3">Дискретный вход 3</option><option value="input-4">Дискретный вход 4</option><option value="fn-button">Кнопка FN</option>
+  </select></div>
+  <div class="form-row"><label for="node-input-interval">Опрос, мс</label><input type="number" id="node-input-interval" min="100" max="10000"></div>
+  <div class="form-tips">Событие отправляется при изменении состояния. Входы D1+ рассчитаны на сухой контакт к GND.</div>
+</script>
+
+<script type="text/html" data-template-name="jethub-gpio-out">
+  <div class="form-row"><label for="node-input-name">Имя</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-pin">Выход</label><select id="node-input-pin">
+    <option value="relay-1">Встроенное реле 1</option><option value="relay-2">Встроенное реле 2</option><option value="relay-3">Встроенное реле 3</option><option value="led-red">STAT LED красный</option><option value="led-green">STAT LED зелёный</option>
+  </select></div>
+  <div class="form-tips">Принимает msg.payload true/false или 1/0. Встроенные реле стартуют выключенными.</div>
+</script>
+
+<script type="text/html" data-template-name="jethub-1wire-in">
+  <div class="form-row"><label for="node-input-name">Имя</label><input type="text" id="node-input-name"></div>
+  <div class="form-row"><label for="node-input-interval">Опрос, мс</label><input type="number" id="node-input-interval" min="1000" max="60000"></div>
+  <div class="form-tips">Читает все DS18B20 в /sys/bus/w1/devices и выдаёт температуру в °C.</div>
+</script>

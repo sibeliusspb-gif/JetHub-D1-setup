@@ -1,0 +1,7 @@
+/docker/.env
+/docker/node-red/data/*
+!/docker/node-red/data/.gitkeep
+!/docker/node-red/data/flows.json
+!/docker/node-red/data/package.json
+*.log
+*.tar.gz

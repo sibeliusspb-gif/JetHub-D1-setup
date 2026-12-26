@@ -1,0 +1,7 @@
+{
+  "name": "jethome-d1p-gpio",
+  "version": "1.0.0",
+  "description": "GPIO and 1-Wire nodes for JetHome JetHub D1+ Armbian",
+  "license": "MIT",
+  "node-red": { "nodes": { "jethub-gpio.js": "jethub-gpio.js" } }
+}

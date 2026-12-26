@@ -1,0 +1,28 @@
+services:
+  nodered:
+    # Follow the current Node-RED release while keeping the Debian/glibc base
+    # required by native serialport modules on ARM64.
+    image: nodered/node-red:latest-debian
+    container_name: nodered
+    restart: unless-stopped
+    user: "0:0"
+    ports:
+      - "1880:1880"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    devices:
+      - "/dev/ttyUSB0:/dev/ttyUSB0"
+      - "/dev/ttyUSB1:/dev/ttyUSB1"
+    volumes:
+      - ./node-red/data:/data
+      - ./node-red/nodes/jethome-d1p-gpio:/opt/jethome-d1p-gpio:ro
+      - type: bind
+        source: ${GPIO_BACKING_DIR:?Run install.sh to resolve D1+ GPIO path}
+        target: /host/gpio
+      - type: bind
+        source: ${W1_BACKING_DIR:?Run install.sh to resolve D1+ 1-Wire path}
+        target: /host/w1
+        read_only: true
+    environment:
+      - TZ=Europe/Moscow
+      - FLOWS=flows.json

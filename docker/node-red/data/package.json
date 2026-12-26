@@ -1,0 +1,6 @@
+{
+  "name": "jethub-d1p-node-red-data",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Node-RED user modules for JetHub D1+"
+}
