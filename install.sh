@@ -36,6 +36,22 @@ ask_text() {
   read -r -p "$prompt${default:+ [$default]}: " value || die 'Ввод завершён.'
   REPLY="${value:-$default}"
 }
+ask_nodered_password() {
+  local password password_confirmation
+  while true; do
+    read -r -s -p 'Пароль Node-RED (не менее 12 символов): ' password || die 'Ввод пароля завершён.'
+    printf '\n'
+    if (( ${#password} < 12 )); then
+      printf 'Пароль слишком короткий. Повторите ввод.\n'
+      continue
+    fi
+    read -r -s -p 'Повторите пароль Node-RED: ' password_confirmation || die 'Ввод подтверждения пароля завершён.'
+    printf '\n'
+    if [[ "$password" == "$password_confirmation" ]]; then break; fi
+    printf 'Пароли не совпадают. Повторите ввод.\n'
+  done
+  REPLY="$password"
+}
 valid_ipv4() {
   local ip="$1" IFS=.; local -a octets
   read -r -a octets <<< "$ip"
@@ -223,12 +239,9 @@ configure_nodered_auth() {
   local username password password_hash
   ask_text 'Логин администратора Node-RED' 'admin'; username=$REPLY
   [[ "$username" =~ ^[a-zA-Z0-9_.-]{1,32}$ ]] || die 'Логин: латинские буквы, цифры, точка, дефис или подчёркивание (до 32 символов).'
-  while true; do
-    read -r -s -p 'Пароль Node-RED (не менее 12 символов): ' password; printf '\n'
-    if (( ${#password} >= 12 )); then break; fi
-    printf 'Пароль слишком короткий.\n'
-  done
+  ask_nodered_password; password=$REPLY; unset REPLY
   ( umask 077; printf 'username=%s\npassword=%s\n' "$username" "$password" > /root/.jethub-nodered-credentials )
+  info 'Создаю хеш пароля Node-RED…'
   password_hash="$(printf '%s\n' "$password" | docker run --rm -i --entrypoint /bin/sh "$NODE_RED_IMAGE" -c 'node-red admin hash-pw' 2>/dev/null | tail -n 1 | awk '{print $NF}')"
   unset password
   [[ "$password_hash" == '$2b$'* || "$password_hash" == '$2a$'* || "$password_hash" == '$2y$'* ]] || die 'Не удалось создать хеш пароля Node-RED.'
@@ -254,8 +267,9 @@ start_nodered() {
     sed -i -E 's#^([[:space:]]*image:[[:space:]]*)nodered/node-red:(4\.1\.3(-debian)?|5\.0(-debian)?|5\.0\.12(-debian)?)[[:space:]]*$#\1nodered/node-red:latest-debian#' "$APP_DIR/compose.yaml"
     info 'Обновлён образ Node-RED до latest-debian.'
   fi
-  configure_nodered_auth
+  info 'Загружаю образ Node-RED. Первая загрузка может занять несколько минут…'
   docker compose -f "$APP_DIR/compose.yaml" pull nodered </dev/null
+  configure_nodered_auth
   (cd "$APP_DIR" && docker compose up -d) </dev/null
   if ! docker compose -f "$APP_DIR/compose.yaml" exec -T nodered sh -c 'test -f /data/node_modules/jethome-d1p-gpio/package.json'; then
     docker compose -f "$APP_DIR/compose.yaml" exec -T nodered npm install --prefix /data /opt/jethome-d1p-gpio
@@ -397,6 +411,9 @@ self_test() {
   ! valid_knx_client_pool 1.1.251:16 1.1.250 || die 'self-test: переполненный пул принят.'
   ! valid_knx_client_pool 1.1.250:1 1.1.250 || die 'self-test: адрес knxd внутри пула принят.'
   ! valid_knx_client_pool nope 1.1.250 || die 'self-test: неверный формат пула принят.'
+  local tested_password
+  tested_password="$(ask_nodered_password <<< $'short\nlong-password-123\nwrong-password\nlong-password-123\nlong-password-123' >/dev/null; printf '%s' "$REPLY")"
+  [[ "$tested_password" == 'long-password-123' ]] || die 'self-test: подтверждение пароля Node-RED не прошло.'
   printf 'OK: выбор меню, IPv4 и KNX адреса проверены.\n'
 }
 
