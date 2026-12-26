@@ -44,7 +44,7 @@
     "type": "function",
     "z": "subflow-wbmr6cu-v2",
     "name": "topic K1…K6 + Boolean → Modbus coils",
-    "func": "const match = /^K([1-6])$/.exec(String(msg.topic || '').toUpperCase());\nif (!match) {\n    node.warn('msg.topic должен быть K1…K6');\n    return null;\n}\nif (msg.payload !== true && msg.payload !== false) {\n    node.warn('msg.payload должен быть Boolean true или false');\n    return null;\n}\nconst unitId = Number(env.get('unitId'));\nif (!Number.isInteger(unitId) || unitId < 1 || unitId > 247) {\n    node.error('Modbus Unit ID должен быть целым числом 1…247', msg);\n    return null;\n}\nmsg.payload = { value: msg.payload, fc: 5, unitid: unitId, address: Number(match[1]) - 1, quantity: 1 };\nmsg.topic = `K${match[1]}`;\nreturn msg;",
+    "func": "const match = /^K([1-6])$/.exec(String(msg.topic || '').toUpperCase());\nif (!match) {\n    node.warn('msg.topic должен быть K1…K6');\n    return null;\n}\nif (msg.payload !== true && msg.payload !== false) {\n    node.warn('msg.payload должен быть Boolean true или false');\n    return null;\n}\nconst unitId = Number(env.get('unitId'));\nif (!Number.isInteger(unitId) || unitId < 1 || unitId > 247) {\n    node.error('Modbus Unit ID должен быть целым числом 1…247', msg);\n    return null;\n}\n// Preserve false: node-red-contrib-modbus falls back to msg.value with `payload.value || msg.value`.\nmsg.value = msg.payload;\nmsg.payload = { value: msg.payload, fc: 5, unitid: unitId, address: Number(match[1]) - 1, quantity: 1 };\nmsg.topic = `K${match[1]}`;\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
