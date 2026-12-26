@@ -171,6 +171,54 @@ MOSQ
   info "Mosquitto слушает только приватный Docker bridge $bridge_ip:1883; из LAN/Интернета порт не открыт."
 }
 
+install_xiot() {
+  local raw_url='https://wiki.xiot.ru/index.php?title=Xiot-plc-installation&action=raw'
+  local metadata version package_url checksum package_path free_mb installed_version answer
+  [[ -d /run/systemd/system ]] || die 'XIOT-PLC требует systemd, работающий на хосте контроллера.'
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get -y install --no-install-recommends bash sed coreutils python3 python3-cryptography wget ca-certificates
+  info 'Проверяю актуальную версию и SHA-256 в официальной XIOT Wiki…'
+  metadata="$(wget -qO- "$raw_url" | python3 -c '
+import re, sys
+text = sys.stdin.read()
+stable = re.search(r"стабильный пакет[^\n]*?XIOT-PLC v([0-9]+(?:\.[0-9]+)*)", text, re.I)
+urls = set(re.findall(r"https://xiot\.pro/system/plcversions/v([0-9]+(?:\.[0-9]+)*)/xiot\.deb", text))
+hashes = re.findall(r"\x27([0-9a-fA-F]{64})  xiot-([0-9]+(?:\.[0-9]+)*)\.deb\x27\s*\|\s*sha256sum -c -", text)
+if not stable or len(urls) != 1 or len(hashes) != 1:
+    raise SystemExit("Страница установки XIOT изменилась: не удалось однозначно определить версию, URL и SHA-256.")
+version = stable.group(1)
+digest, hash_version = hashes[0]
+url_version = next(iter(urls))
+if version != url_version or version != hash_version:
+    raise SystemExit("Версии пакета, ссылки и SHA-256 на странице XIOT не совпадают.")
+print("\t".join((version, "https://xiot.pro/system/plcversions/v" + version + "/xiot.deb", digest.lower())))
+')" || die 'Не удалось прочитать проверенные данные пакета из официальной XIOT Wiki.'
+  IFS=$'\t' read -r version package_url checksum <<< "$metadata"
+  [[ "$version" =~ ^[0-9]+([.][0-9]+)*$ && "$package_url" == "https://xiot.pro/system/plcversions/v$version/xiot.deb" && "$checksum" =~ ^[a-f0-9]{64}$ ]] || die 'Официальная XIOT Wiki вернула недопустимые метаданные пакета.'
+
+  free_mb="$(df -Pm /opt | awk 'NR == 2 {print $4}')"
+  [[ "$free_mb" =~ ^[0-9]+$ ]] && (( free_mb >= 100 )) || die "В /opt нужно не менее 100 МБ свободного места (сейчас ${free_mb:-неизвестно} МБ)."
+  installed_version="$(dpkg-query -W -f='${Version}' xiot 2>/dev/null || true)"
+  printf '\nОфициальный стабильный XIOT-PLC: v%s\n' "$version"
+  if [[ -n "$installed_version" ]]; then printf 'Установленная версия: %s\n' "$installed_version"; fi
+  printf 'Установка остановит и запустит заново службу xiot.service; связь с объектом может временно прерваться.\n'
+  read -r -p 'Проверьте совместимость проекта с XIOT-EDITOR и выберите окно обслуживания. Продолжить? [y/N]: ' answer || die 'Ввод подтверждения завершён.'
+  [[ "${answer,,}" == y || "${answer,,}" == yes || "${answer,,}" == д || "${answer,,}" == да ]] || { info 'Установка XIOT отменена.'; return; }
+
+  package_path="/root/xiot-$version.deb"
+  info "Скачиваю XIOT-PLC v$version…"
+  wget -O "$package_path" "$package_url"
+  printf '%s  %s\n' "$checksum" "$package_path" | sha256sum -c - || die 'SHA-256 пакета XIOT не совпал; пакет не установлен.'
+  dpkg -i "$package_path"
+  dpkg-query -W -f='${Status} ${Version}\n' xiot
+  if ! systemctl is-active --quiet xiot.service; then
+    systemctl status xiot.service --no-pager -l || true
+    journalctl -u xiot.service -n 40 --no-pager || true
+    die 'Пакет установлен, но xiot.service не перешёл в состояние active.'
+  fi
+  info "XIOT-PLC v$version установлен; xiot.service active. Проверьте проект и оборудование в XIOT-EDITOR."
+}
+
 install_knxd() {
   apt-get -y install knxd
   local mode addr pool serial gateway
@@ -395,10 +443,11 @@ main_menu() {
 ║  8  Telegram-нода                                        ║
 ║  9  GPIO-ноды и базовый flow JetHub D1+                  ║
 ║ 10  Все Node-RED ноды                                    ║
+║ 11  Установка XIOT-PLC                                   ║
 ║  0  Выход                                                ║
 ╚══════════════════════════════════════════════════════════╝
 MENU
-    ask_choice 'Выберите пункт: ' 0 10
+    ask_choice 'Выберите пункт: ' 0 11
     case "$REPLY" in
       0) exit 0 ;;
       1) diagnostics ;;
@@ -414,15 +463,16 @@ MENU
         install_mosquitto; install_docker
         install_node node-red-contrib-modbus node-red-contrib-knx-ultimate node-red-contrib-influxdb node-red-contrib-telegrambot
         pause ;;
+      11) install_xiot; pause ;;
     esac
   done
 }
 
 self_test() {
   valid_choice 0 0 10 || die 'self-test: выбор 0 должен приниматься.'
-  valid_choice 10 0 10 || die 'self-test: выбор 10 должен приниматься.'
-  ! valid_choice abc 0 10 || die 'self-test: текст должен отклоняться как выбор меню.'
-  ! valid_choice 11 0 10 || die 'self-test: выбор за диапазоном должен отклоняться.'
+  valid_choice 11 0 11 || die 'self-test: выбор 11 должен приниматься.'
+  ! valid_choice abc 0 11 || die 'self-test: текст должен отклоняться как выбор меню.'
+  ! valid_choice 12 0 11 || die 'self-test: выбор за диапазоном должен отклоняться.'
   valid_ipv4 192.0.2.1 || die 'self-test: корректный IPv4 отклонён.'
   ! valid_ipv4 192.168.1.999 || die 'self-test: IPv4 с октетом >255 принят.'
   ! valid_ipv4 192.168.1 || die 'self-test: неполный IPv4 принят.'
