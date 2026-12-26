@@ -181,7 +181,7 @@ install_xiot() {
   metadata="$(wget -qO- "$raw_url" | python3 -c '
 import re, sys
 text = sys.stdin.read()
-stable = re.search(r"стабильный пакет[^\n]*?XIOT-PLC v([0-9]+(?:\.[0-9]+)*)", text, re.I)
+stable = re.search(r"XIOT-PLC v([0-9]+(?:\.[0-9]+)*)", text)
 urls = set(re.findall(r"https://xiot\.pro/system/plcversions/v([0-9]+(?:\.[0-9]+)*)/xiot\.deb", text))
 hashes = re.findall(r"\x27([0-9a-fA-F]{64})  xiot-([0-9]+(?:\.[0-9]+)*)\.deb\x27\s*\|\s*sha256sum -c -", text)
 if not stable or len(urls) != 1 or len(hashes) != 1:
