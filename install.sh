@@ -58,6 +58,14 @@ valid_ipv4() {
   [[ ${#octets[@]} -eq 4 ]] || return 1
   for octet in "${octets[@]}"; do [[ "$octet" =~ ^[0-9]{1,3}$ ]] && (( 10#$octet <= 255 )) || return 1; done
 }
+controller_ipv4_address() {
+  local address
+  address="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for (i=1; i<=NF; i++) if ($i=="src") {print $(i+1); exit}}' || true)"
+  if [[ -z "$address" ]]; then
+    address="$(ip -4 -o addr show scope global 2>/dev/null | awk '$2 !~ /^(docker0|br-|veth)/ {split($4, parts, "/"); print parts[1]; exit}' || true)"
+  fi
+  printf '%s' "$address"
+}
 valid_bus_address() {
   [[ "$1" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
   local a=$((10#${BASH_REMATCH[1]})) b=$((10#${BASH_REMATCH[2]})) c=$((10#${BASH_REMATCH[3]}))
@@ -276,7 +284,13 @@ start_nodered() {
     docker compose -f "$APP_DIR/compose.yaml" restart nodered
   fi
   wait_nodered
-  info 'Node-RED с авторизацией: http://<IP-контроллера>:1880'
+  local controller_ip
+  controller_ip="$(controller_ipv4_address)"
+  if valid_ipv4 "$controller_ip"; then
+    info "Node-RED с авторизацией: http://$controller_ip:1880"
+  else
+    info 'Node-RED запущен на порту 1880. IPv4-адрес контроллера не найден.'
+  fi
 }
 
 install_node() {
