@@ -382,6 +382,44 @@ install_node() {
   info "Установлено: ${specs[*]}. Node-RED healthy."
 }
 
+install_wb_mr6cu_flow() {
+  install_node node-red-contrib-modbus
+  local flows_file="$APP_DIR/node-red/data/flows.json"
+  python3 - "$flows_file" "$SCRIPT_DIR/docker/node-red/examples/wb-mr6cu-v2.json" <<'PY'
+import json, os, shutil, sys, time
+flows_path, template_path = sys.argv[1:]
+with open(flows_path, encoding="utf-8") as f:
+    current = json.load(f)
+with open(template_path, encoding="utf-8") as f:
+    additions = json.load(f)
+if not isinstance(current, list) or not isinstance(additions, list):
+    raise SystemExit("flows.json and WB-MR6CU template must both be arrays")
+existing = {item.get("id") for item in current if isinstance(item, dict)}
+incoming = {item.get("id") for item in additions if isinstance(item, dict)}
+if len(incoming) != len(additions) or None in incoming:
+    raise SystemExit("WB-MR6CU template contains missing or duplicate IDs")
+overlap = existing & incoming
+if overlap:
+    if incoming <= existing:
+        print("WB-MR6CU v2 flow is already installed; left it unchanged.")
+        raise SystemExit(0)
+    raise SystemExit("Partial WB-MR6CU flow IDs already exist; refusing to merge: " + ", ".join(sorted(overlap)))
+backup = flows_path + ".backup-" + time.strftime("%Y%m%d-%H%M%S")
+shutil.copy2(flows_path, backup)
+current.extend(additions)
+tmp = flows_path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(current, f, ensure_ascii=False, indent=2)
+    f.write("\n")
+os.chmod(tmp, os.stat(backup).st_mode & 0o777)
+os.replace(tmp, flows_path)
+print("Added WB-MR6CU v2 flow; previous flows backed up to " + backup)
+PY
+  docker compose -f "$APP_DIR/compose.yaml" restart nodered
+  wait_nodered
+  info 'WB-MR6CU v2 block installed: object commands in, six actual-state outputs.'
+}
+
 wait_nodered() {
   local health
   for _ in {1..45}; do
@@ -444,10 +482,11 @@ main_menu() {
 ║  9  GPIO-ноды и базовый flow JetHub D1+                  ║
 ║ 10  Все Node-RED ноды                                    ║
 ║ 11  Установка XIOT-PLC                                   ║
+║ 12  WB-MR6CU v2 • Modbus RTU                             ║
 ║  0  Выход                                                ║
 ╚══════════════════════════════════════════════════════════╝
 MENU
-    ask_choice 'Выберите пункт: ' 0 11
+    ask_choice 'Выберите пункт: ' 0 12
     case "$REPLY" in
       0) exit 0 ;;
       1) diagnostics ;;
@@ -464,15 +503,16 @@ MENU
         install_node node-red-contrib-modbus node-red-contrib-knx-ultimate node-red-contrib-influxdb node-red-contrib-telegrambot
         pause ;;
       11) install_xiot; pause ;;
+      12) install_wb_mr6cu_flow; pause ;;
     esac
   done
 }
 
 self_test() {
   valid_choice 0 0 10 || die 'self-test: выбор 0 должен приниматься.'
-  valid_choice 11 0 11 || die 'self-test: выбор 11 должен приниматься.'
-  ! valid_choice abc 0 11 || die 'self-test: текст должен отклоняться как выбор меню.'
-  ! valid_choice 12 0 11 || die 'self-test: выбор за диапазоном должен отклоняться.'
+  valid_choice 12 0 12 || die 'self-test: выбор 12 должен приниматься.'
+  ! valid_choice abc 0 12 || die 'self-test: текст должен отклоняться как выбор меню.'
+  ! valid_choice 13 0 12 || die 'self-test: выбор за диапазоном должен отклоняться.'
   valid_ipv4 192.0.2.1 || die 'self-test: корректный IPv4 отклонён.'
   ! valid_ipv4 192.168.1.999 || die 'self-test: IPv4 с октетом >255 принят.'
   ! valid_ipv4 192.168.1 || die 'self-test: неполный IPv4 принят.'
