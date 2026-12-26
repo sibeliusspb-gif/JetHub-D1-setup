@@ -316,6 +316,19 @@ install_node() {
     '
   fi
   docker compose -f "$APP_DIR/compose.yaml" exec -T nodered npm install --prefix /data "${specs[@]}"
+  if [[ " $* " == *" node-red-contrib-modbus "* ]]; then
+    docker compose -f "$APP_DIR/compose.yaml" exec -T nodered node -e '
+      const fs=require("fs");
+      const file="/data/node_modules/node-red-contrib-modbus/modbus/modbus-client.html";
+      const source="node.ports.push(port.path)";
+      const replacement="node.ports.push({label: port.path === \"/dev/ttyUSB0\" ? \"/dev/ttyUSB0 (RS485-1)\" : port.path === \"/dev/ttyUSB1\" ? \"/dev/ttyUSB1 (RS485-2)\" : port.path, value: port.path})";
+      let html=fs.readFileSync(file,"utf8");
+      if(html.includes(replacement)) process.exit(0);
+      if(!html.includes(source)) throw new Error("Не найдено место для подписей serial-портов в Modbus-нoden");
+      html=html.replace(source,replacement);
+      fs.writeFileSync(file,html);
+    '
+  fi
   docker compose -f "$APP_DIR/compose.yaml" restart nodered
   wait_nodered
   info "Установлено: ${specs[*]}. Node-RED healthy."
