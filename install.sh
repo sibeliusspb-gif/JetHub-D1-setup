@@ -76,6 +76,15 @@ update_system() {
   apt-get -y install ca-certificates curl gnupg jq gpiod
 }
 
+check_running_kernel_modules() {
+  local running_kernel
+  running_kernel="$(uname -r)"
+  if [[ -d /lib/modules && ! -d "/lib/modules/$running_kernel" ]]; then
+    printf 'Текущее ядро %s больше не имеет каталога модулей после обновления пакетов.\n' "$running_kernel"
+    die 'Перезагрузите контроллер и запустите установщик снова из уже клонированного каталога: cd ~/JetHub-D1-setup && git pull --ff-only && bash install.sh'
+  fi
+}
+
 ensure_gpio_boot() {
   install -d -m 0755 /usr/local/sbin
   cat > /usr/local/sbin/jethub-d1p-gpio-init <<'GPIOINIT'
@@ -115,7 +124,11 @@ GPIOUNIT
 install_mosquitto() {
   # Bind the anonymous broker only to Docker's private bridge, never to LAN/WAN.
   apt-get -y install docker.io mosquitto mosquitto-clients
-  systemctl enable --now docker
+  if ! systemctl enable --now docker; then
+    systemctl status docker.service --no-pager -l || true
+    journalctl -b -u docker.service --no-pager -n 80 || true
+    die 'Docker не запустился. Причина приведена в журнале выше.'
+  fi
   local bridge_ip
   for _ in {1..20}; do
     bridge_ip="$(ip -4 -o addr show dev docker0 2>/dev/null | awk '{split($4,a,"/"); print a[1]}')"
@@ -327,6 +340,7 @@ diagnostics() {
 main_menu() {
   require_root; require_platform
   update_system
+  check_running_kernel_modules
   ensure_gpio_boot
   while true; do
     banner
