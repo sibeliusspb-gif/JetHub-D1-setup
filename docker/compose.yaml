@@ -2,7 +2,10 @@ services:
   nodered:
     # Follow the current Node-RED release while keeping the Debian/glibc base
     # required by native serialport modules on ARM64.
-    image: nodered/node-red:latest-debian
+    image: jethub/node-red:latest-debian
+    build:
+      context: .
+      dockerfile: Dockerfile
     container_name: nodered
     restart: unless-stopped
     user: "0:0"

@@ -232,6 +232,7 @@ install_docker() {
   printf 'GPIO_BACKING_DIR=%s\nW1_BACKING_DIR=%s\n' "$gpio_backing" "$w1_backing" > "$APP_DIR/.env"
   chmod 0644 "$APP_DIR/.env"
   install -m 0644 "$SCRIPT_DIR/docker/compose.yaml" "$APP_DIR/compose.yaml"
+  install -m 0644 "$SCRIPT_DIR/docker/Dockerfile" "$APP_DIR/Dockerfile"
   cp -a "$SCRIPT_DIR/docker/node-red/nodes" "$APP_DIR/node-red/"
   if [[ ! -e "$APP_DIR/node-red/data/flows.json" ]]; then
     install -m 0644 "$SCRIPT_DIR/docker/node-red/data/flows.json" "$APP_DIR/node-red/data/flows.json"
@@ -267,46 +268,13 @@ SETTINGS
   chmod 0600 "$APP_DIR/node-red/data/settings.js"
 }
 
-reset_nodered_password() {
-  local settings="$APP_DIR/node-red/data/settings.js" username password password_hash
-  [[ -f "$settings" ]] || die 'Настройки авторизации Node-RED не найдены. Сначала установите Node-RED.'
-  ask_text 'Новый логин администратора Node-RED' 'admin'; username=$REPLY
-  [[ "$username" =~ ^[a-zA-Z0-9_.-]{1,32}$ ]] || die 'Логин: латинские буквы, цифры, точка, дефис или подчёркивание (до 32 символов).'
-  ask_nodered_password; password=$REPLY; unset REPLY
-  ( umask 077; printf 'username=%s\npassword=%s\n' "$username" "$password" > /root/.jethub-nodered-credentials )
-  password_hash="$(printf '%s\n' "$password" | docker run --rm -i --entrypoint /bin/sh "$NODE_RED_IMAGE" -c 'node-red admin hash-pw' 2>/dev/null | tail -n 1 | awk '{print $NF}')"
-  unset password
-  [[ "$password_hash" == '$2b$'* || "$password_hash" == '$2a$'* || "$password_hash" == '$2y$'* ]] || die 'Не удалось создать хеш пароля Node-RED.'
-  NODE_RED_AUTH_USERNAME="$username" NODE_RED_AUTH_HASH="$password_hash" python3 - "$settings" <<'PY'
-import os, re, sys
-path = sys.argv[1]
-text = open(path, encoding='utf-8').read()
-pattern = r'username: "[a-zA-Z0-9_.-]{1,32}", password: "[^"\n]+", permissions: "\*"'
-replacement = 'username: "{}", password: "{}", permissions: "*"'.format(os.environ['NODE_RED_AUTH_USERNAME'], os.environ['NODE_RED_AUTH_HASH'])
-updated, count = re.subn(pattern, lambda _: replacement, text, count=1)
-if count != 1:
-    raise SystemExit('Не удалось безопасно обновить блок adminAuth в settings.js')
-with open(path, 'w', encoding='utf-8') as f:
-    f.write(updated)
-PY
-  chmod 0600 "$settings"
-  docker compose -f "$APP_DIR/compose.yaml" restart nodered
-  wait_nodered
-  info 'Пароль Node-RED обновлён.'
-}
-
 start_nodered() {
-  [[ -f "$APP_DIR/compose.yaml" ]] || install_docker
-  # Migrate the project's previous pinned versions to the rolling Debian tag;
-  # leave unrelated user-selected versions untouched.
-  if grep -Eq '^[[:space:]]*image:[[:space:]]*nodered/node-red:(4\.1\.3(-debian)?|5\.0(-debian)?|5\.0\.12(-debian)?)[[:space:]]*$' "$APP_DIR/compose.yaml"; then
-    sed -i -E 's#^([[:space:]]*image:[[:space:]]*)nodered/node-red:(4\.1\.3(-debian)?|5\.0(-debian)?|5\.0\.12(-debian)?)[[:space:]]*$#\1nodered/node-red:latest-debian#' "$APP_DIR/compose.yaml"
-    info 'Обновлён образ Node-RED до latest-debian.'
-  fi
-  info 'Загружаю образ Node-RED. Первая загрузка может занять несколько минут…'
-  docker compose -f "$APP_DIR/compose.yaml" pull nodered </dev/null
+  install_docker
+  info 'Подготавливаю образ Node-RED. При обновлении latest-debian сборка может занять несколько минут…'
+  info 'Собираю образ Node-RED с поддержкой поиска serial-портов…'
+  docker compose -f "$APP_DIR/compose.yaml" build --pull nodered </dev/null
   configure_nodered_auth
-  (cd "$APP_DIR" && docker compose up -d) </dev/null
+  (cd "$APP_DIR" && docker compose up -d --force-recreate nodered) </dev/null
   if ! docker compose -f "$APP_DIR/compose.yaml" exec -T nodered sh -c 'test -f /data/node_modules/jethome-d1p-gpio/package.json'; then
     docker compose -f "$APP_DIR/compose.yaml" exec -T nodered npm install --prefix /data /opt/jethome-d1p-gpio
     docker compose -f "$APP_DIR/compose.yaml" restart nodered
@@ -414,11 +382,10 @@ main_menu() {
 ║  8  Telegram-нода                                        ║
 ║  9  GPIO-ноды и базовый flow JetHub D1+                  ║
 ║ 10  Все Node-RED ноды                                    ║
-║ 11  Сменить пароль Node-RED                              ║
 ║  0  Выход                                                ║
 ╚══════════════════════════════════════════════════════════╝
 MENU
-    ask_choice 'Выберите пункт: ' 0 11
+    ask_choice 'Выберите пункт: ' 0 10
     case "$REPLY" in
       0) exit 0 ;;
       1) diagnostics ;;
@@ -434,7 +401,6 @@ MENU
         install_mosquitto; install_docker
         install_node node-red-contrib-modbus node-red-contrib-knx-ultimate node-red-contrib-influxdb node-red-contrib-telegrambot
         pause ;;
-      11) reset_nodered_password; pause ;;
     esac
   done
 }
