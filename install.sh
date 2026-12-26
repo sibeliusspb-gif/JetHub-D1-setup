@@ -405,17 +405,17 @@ main_menu() {
 ║                 JetHub D1+ • меню установки              ║
 ╠══════════════════════════════════════════════════════════╣
 ║  1  Диагностика контроллера                              ║
-║  2  Docker и Node-RED (latest-debian)                     ║
-║  3  knxd (TP1 через TPUART или Ethernet)                  ║
-║  4  Mosquitto MQTT                                        ║
-║  5  Modbus-нода                                           ║
-║  6  KNX Ultimate                                          ║
-║  7  InfluxDB-нода                                         ║
-║  8  Telegram-нода                                         ║
+║  2  Docker и Node-RED (latest-debian)                    ║
+║  3  knxd (TP1 через TPUART или Ethernet)                 ║
+║  4  Mosquitto MQTT                                       ║
+║  5  Modbus-нода                                          ║
+║  6  KNX Ultimate                                         ║
+║  7  InfluxDB-нода                                        ║
+║  8  Telegram-нода                                        ║
 ║  9  GPIO-ноды и базовый flow JetHub D1+                  ║
-║ 10  Все Node-RED ноды                                     ║
-║ 11  Сменить пароль Node-RED                               ║
-║  0  Выход                                                 ║
+║ 10  Все Node-RED ноды                                    ║
+║ 11  Сменить пароль Node-RED                              ║
+║  0  Выход                                                ║
 ╚══════════════════════════════════════════════════════════╝
 MENU
     ask_choice 'Выберите пункт: ' 0 11
