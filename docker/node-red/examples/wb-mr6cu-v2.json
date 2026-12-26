@@ -3,7 +3,7 @@
     "id": "subflow-wbmr6cu-v2",
     "type": "subflow",
     "name": "WB-MR6CU v2",
-    "info": "Один вход: msg.payload — объект с командами K1…K6, например {\"K1\":true,\"K2\":false}. Можно передавать только изменяемые каналы. Шесть выходов возвращают фактические состояния реле, считанные из Discrete Inputs 96…101 (FC2). Modbus RTU: /dev/ttyUSB0, 9600, 8N2, Unit ID 125. Coil 0…5 — команды, Discrete Input 96…101 — обратная связь.",
+    "info": "Вход: msg.topic — K1…K6, msg.payload — Boolean true/false. Unit ID задаётся в свойствах блока (по умолчанию 125). Шесть выходов возвращают фактические состояния реле, считанные из Discrete Inputs 96…101 (FC2). Modbus RTU: /dev/ttyUSB0, 9600, 8N2. Coil 0…5 — команды, Discrete Input 96…101 — обратная связь.",
     "category": "hardware",
     "in": [
       {
@@ -24,7 +24,18 @@
       { "name": "K5 state", "x": 940, "y": 270, "wires": [{ "id": "wbmr6cu-feedback", "port": 4 }] },
       { "name": "K6 state", "x": 940, "y": 310, "wires": [{ "id": "wbmr6cu-feedback", "port": 5 }] }
     ],
-    "env": [],
+    "env": [
+      {
+        "name": "unitId",
+        "type": "num",
+        "value": "125",
+        "ui": {
+          "label": { "en-US": "Modbus Unit ID" },
+          "type": "input",
+          "opts": { "types": ["num"] }
+        }
+      }
+    ],
     "meta": {},
     "color": "#D7E7C3"
   },
@@ -32,8 +43,8 @@
     "id": "wbmr6cu-command",
     "type": "function",
     "z": "subflow-wbmr6cu-v2",
-    "name": "Object K1…K6 → Modbus coils",
-    "func": "const values = msg.payload;\nif (!values || typeof values !== 'object' || Array.isArray(values)) {\n    node.warn('Ожидается msg.payload как объект: {K1:true, K2:false}');\n    return null;\n}\nconst messages = [];\nfor (let channel = 1; channel <= 6; channel++) {\n    const key = `K${channel}`;\n    if (!Object.prototype.hasOwnProperty.call(values, key)) continue;\n    const state = values[key];\n    if (!(state === true || state === false || state === 1 || state === 0)) {\n        node.warn(`${key}: допустимы только true/false или 1/0`);\n        continue;\n    }\n    messages.push({\n        ...msg,\n        topic: key,\n        payload: { value: Boolean(state), fc: 5, unitid: 125, address: channel - 1, quantity: 1 }\n    });\n}\nreturn messages.length ? [messages] : null;",
+    "name": "topic K1…K6 + Boolean → Modbus coils",
+    "func": "const match = /^K([1-6])$/.exec(String(msg.topic || '').toUpperCase());\nif (!match) {\n    node.warn('msg.topic должен быть K1…K6');\n    return null;\n}\nif (msg.payload !== true && msg.payload !== false) {\n    node.warn('msg.payload должен быть Boolean true или false');\n    return null;\n}\nconst unitId = Number(env.get('unitId'));\nif (!Number.isInteger(unitId) || unitId < 1 || unitId > 247) {\n    node.error('Modbus Unit ID должен быть целым числом 1…247', msg);\n    return null;\n}\nmsg.payload = { value: msg.payload, fc: 5, unitid: unitId, address: Number(match[1]) - 1, quantity: 1 };\nmsg.topic = `K${match[1]}`;\nreturn msg;",
     "outputs": 1,
     "timeout": 0,
     "noerr": 0,
@@ -71,7 +82,7 @@
     "logIOActivities": false,
     "showErrors": true,
     "showWarnings": true,
-    "unitid": "125",
+    "unitid": "${unitId}",
     "dataType": "Input",
     "adr": "96",
     "quantity": "6",
@@ -127,7 +138,7 @@
     "serialParity": "none",
     "serialConnectionDelay": "500",
     "serialAsciiResponseStartDelimiter": "0x3A",
-    "unit_id": "125",
+    "unit_id": "${unitId}",
     "commandDelay": "10",
     "clientTimeout": "1000",
     "reconnectOnTimeout": true,
@@ -159,15 +170,15 @@
     "type": "tab",
     "label": "WB-MR6CU v2 • RS485-1",
     "disabled": false,
-    "info": "Узел с единым входом для команд объектом {K1…K6} и шестью выходами фактической обратной связи. Адрес 125; RS485-1 (/dev/ttyUSB0), 9600 8N2. Ничего не переключает при запуске — только читает actual states.",
+    "info": "Один вход принимает msg.topic=K1…K6 и Boolean msg.payload=true/false. В свойствах блока задаётся Modbus Unit ID. Шесть выходов отдают Boolean фактического состояния каждого реле. При запуске блок только читает состояния и не переключает реле.",
     "env": []
   },
   {
     "id": "wbmr6cu-note",
     "type": "comment",
     "z": "tab-wbmr6cu-v2",
-    "name": "Команды объектом · фактические состояния на 6 выходах",
-    "info": "Подключите к входу объект, например {\"K1\":true,\"K3\":false}. Можно передавать часть ключей. Выходы сверху вниз соответствуют K1…K6 и выдают Boolean фактического состояния (FC2, адреса 96…101) раз в секунду.",
+    "name": "msg.topic K1…K6 · Boolean payload · 6 выходов feedback",
+    "info": "Подавайте на один вход отдельные сообщения: msg.topic=K1 и msg.payload=true/false (аналогично K2…K6). Выходы сверху вниз соответствуют K1…K6 и раз в секунду выдают Boolean фактического состояния (FC2, адреса 96…101). Unit ID настраивается в свойствах узла.",
     "x": 300,
     "y": 80,
     "wires": []
