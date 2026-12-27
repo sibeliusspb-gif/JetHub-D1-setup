@@ -427,6 +427,15 @@ gpio_flow() {
   wait_nodered
 }
 
+install_all() {
+  info 'Устанавливаю полный комплект сервисов и Node-RED нод…'
+  install_mosquitto
+  install_node node-red-contrib-modbus node-red-contrib-knx-ultimate node-red-contrib-influxdb node-red-contrib-telegrambot
+  install_knxd
+  install_xiot
+  info 'Установка полного комплекта завершена.'
+}
+
 diagnostics() {
   banner
   printf 'Система: '; . /etc/os-release; printf '%s %s\n' "$PRETTY_NAME" "$(uname -r)"
@@ -471,10 +480,11 @@ main_menu() {
 ║  9  GPIO-ноды и базовый flow JetHub D1+                  ║
 ║ 10  Все Node-RED ноды                                    ║
 ║ 11  Установка XIOT-PLC                                   ║
+║ 12  Установить всё последовательно                       ║
 ║  0  Выход                                                ║
 ╚══════════════════════════════════════════════════════════╝
 MENU
-    ask_choice 'Выберите пункт: ' 0 11
+    ask_choice 'Выберите пункт: ' 0 12
     case "$REPLY" in
       0) exit 0 ;;
       1) diagnostics ;;
@@ -491,15 +501,16 @@ MENU
         install_node node-red-contrib-modbus node-red-contrib-knx-ultimate node-red-contrib-influxdb node-red-contrib-telegrambot
         pause ;;
       11) install_xiot; pause ;;
+      12) install_all; pause ;;
     esac
   done
 }
 
 self_test() {
-  valid_choice 0 0 10 || die 'self-test: выбор 0 должен приниматься.'
-  valid_choice 11 0 11 || die 'self-test: выбор 11 должен приниматься.'
-  ! valid_choice abc 0 11 || die 'self-test: текст должен отклоняться как выбор меню.'
-  ! valid_choice 12 0 11 || die 'self-test: выбор за диапазоном должен отклоняться.'
+  valid_choice 0 0 12 || die 'self-test: выбор 0 должен приниматься.'
+  valid_choice 12 0 12 || die 'self-test: выбор 12 должен приниматься.'
+  ! valid_choice abc 0 12 || die 'self-test: текст должен отклоняться как выбор меню.'
+  ! valid_choice 13 0 12 || die 'self-test: выбор за диапазоном должен отклоняться.'
   valid_ipv4 192.0.2.1 || die 'self-test: корректный IPv4 отклонён.'
   ! valid_ipv4 192.168.1.999 || die 'self-test: IPv4 с октетом >255 принят.'
   ! valid_ipv4 192.168.1 || die 'self-test: неполный IPv4 принят.'
