@@ -18,6 +18,12 @@ banner() {
 }
 info() { printf "${GREEN}▶${RESET} %s\n" "$*"; }
 die() { printf "${RED}Ошибка:${RESET} %s\n" "$*" >&2; exit 1; }
+reboot_checkpoint() {
+  printf "\n${CYAN}Требуется перезагрузка${RESET}: перезапустите контроллер, чтобы завершить применение системных изменений.\n"
+  printf 'Установщик штатно приостановлен до меню. После перезагрузки продолжите командой:\n'
+  printf 'cd ~/JetHub-D1-setup && git pull --ff-only && bash install.sh\n'
+  exit 0
+}
 pause() {
   [[ -t 0 ]] || return 0
   read -r -p $'\nEnter — продолжить…' _ || true
@@ -107,8 +113,7 @@ kernel_modules_fingerprint() {
 }
 
 update_system() {
-  local kernel_before boot_before modules_before
-  kernel_before="$(uname -r)"
+  local boot_before modules_before
   boot_before="$(kernel_boot_fingerprint)"
   modules_before="$(kernel_modules_fingerprint)"
   banner
@@ -122,8 +127,8 @@ update_system() {
   if [[ -e /run/reboot-required || -e /var/run/reboot-required ]] \
       || [[ "$(kernel_boot_fingerprint)" != "$boot_before" ]] \
       || [[ "$(kernel_modules_fingerprint)" != "$modules_before" ]]; then
-    printf '\nУстановленные обновления требуют перезагрузки. Ядро до обновления: %s.\n' "$kernel_before"
-    die 'Перезагрузите контроллер, затем повторно запустите установщик: cd ~/JetHub-D1-setup && git pull --ff-only && bash install.sh'
+    info 'После обновления пакетов обнаружена необходимость перезагрузки.'
+    reboot_checkpoint
   fi
 }
 
@@ -131,8 +136,8 @@ check_running_kernel_modules() {
   local running_kernel
   running_kernel="$(uname -r)"
   if [[ -d /lib/modules && ! -d "/lib/modules/$running_kernel" ]]; then
-    printf 'Текущее ядро %s больше не имеет каталога модулей после обновления пакетов.\n' "$running_kernel"
-    die 'Перезагрузите контроллер и запустите установщик снова из уже клонированного каталога: cd ~/JetHub-D1-setup && git pull --ff-only && bash install.sh'
+    info "Каталог модулей работающего ядра $running_kernel отсутствует после обновления."
+    reboot_checkpoint
   fi
 }
 
