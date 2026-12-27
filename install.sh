@@ -90,7 +90,27 @@ require_platform() {
   [[ "$(uname -m)" == aarch64 || "$(uname -m)" == arm64 ]] || printf 'Предупреждение: проверенная архитектура — ARM64, сейчас %s.\n' "$(uname -m)"
 }
 
+kernel_boot_fingerprint() {
+  local file
+  for file in /boot/Image /boot/Image-* /boot/vmlinuz /boot/vmlinuz-* /boot/initrd.img /boot/initrd.img-*; do
+    [[ -f "$file" ]] || continue
+    sha256sum "$file"
+  done
+}
+
+kernel_modules_fingerprint() {
+  local path
+  for path in /lib/modules/*; do
+    [[ -d "$path" ]] || continue
+    basename "$path"
+  done | sort -V
+}
+
 update_system() {
+  local kernel_before boot_before modules_before
+  kernel_before="$(uname -r)"
+  boot_before="$(kernel_boot_fingerprint)"
+  modules_before="$(kernel_modules_fingerprint)"
   banner
   info 'Обновление индексов пакетов…'
   export DEBIAN_FRONTEND=noninteractive
@@ -98,6 +118,13 @@ update_system() {
   info 'Установка доступных обновлений…'
   apt-get -y full-upgrade
   apt-get -y install ca-certificates curl gnupg jq gpiod
+
+  if [[ -e /run/reboot-required || -e /var/run/reboot-required ]] \
+      || [[ "$(kernel_boot_fingerprint)" != "$boot_before" ]] \
+      || [[ "$(kernel_modules_fingerprint)" != "$modules_before" ]]; then
+    printf '\nУстановленные обновления требуют перезагрузки. Ядро до обновления: %s.\n' "$kernel_before"
+    die 'Перезагрузите контроллер, затем повторно запустите установщик: cd ~/JetHub-D1-setup && git pull --ff-only && bash install.sh'
+  fi
 }
 
 check_running_kernel_modules() {
